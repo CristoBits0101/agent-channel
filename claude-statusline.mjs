@@ -1,33 +1,45 @@
-// Claude Code status line. Claude Code passes a JSON on stdin that, on Pro, Max and Ultra plans,
-// includes rate_limits.five_hour and rate_limits.seven_day (used_percentage, resets_at).
-// It saves that usage in data/claude-usage.json so the channel window shows the percentage,
-// and prints a short line with the model and the usage.
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Claude Code status line. Keep the model, reasoning effort and rate-limit usage reported through stdin.
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { dataDir } from './lib/store.mjs';
 
-const file = join(process.env.AGENT_CHANNEL_DATA ?? join(dirname(fileURLToPath(import.meta.url)), 'data'), 'claude-usage.json');
+const file = join(dataDir, 'claude-usage.json');
+process.stdin.setEncoding('utf8');
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
-let data = {};
+let data;
 try { data = JSON.parse(input); } catch {}
 
-const window = value => typeof value?.used_percentage === 'number'
-  ? { usedPercent: value.used_percentage, resetsAt: typeof value.resets_at === 'number' ? new Date(value.resets_at * 1000).toISOString() : null }
-  : null;
-const fiveHour = window(data.rate_limits?.five_hour);
-const sevenDay = window(data.rate_limits?.seven_day);
-
-if (fiveHour || sevenDay) {
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const temporary = `${file}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify({ at: new Date().toISOString(), model: data.model?.id ?? null, fiveHour, sevenDay }, null, 2)}\n`);
-    renameSync(temporary, file);
-  } catch {}
+function metadata(value) {
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/u.test(value)) return null;
+  return value.trim() || null;
 }
 
-const parts = [data.model?.display_name ?? data.model?.id ?? 'Claude'];
+function quotaWindow(value) {
+  const usedPercent = value?.used_percentage;
+  if (!Number.isFinite(usedPercent) || usedPercent < 0 || usedPercent > 100) return null;
+  const reset = new Date(Number.isFinite(value.resets_at) ? value.resets_at * 1000 : NaN);
+  return { usedPercent, resetsAt: Number.isFinite(reset.getTime()) ? reset.toISOString() : null };
+}
+
+const model = metadata(data?.model?.id);
+const label = metadata(data?.model?.display_name);
+const effort = metadata(data?.effort?.level);
+const fiveHour = quotaWindow(data?.rate_limits?.five_hour);
+const sevenDay = quotaWindow(data?.rate_limits?.seven_day);
+
+if (model || label || fiveHour || sevenDay) {
+  const temporary = `${file}.${process.pid}.tmp`;
+  try {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(temporary, `${JSON.stringify({ at: new Date().toISOString(), model, label, effort, fiveHour, sevenDay }, null, 2)}\n`);
+    renameSync(temporary, file);
+  } catch {
+    try { rmSync(temporary, { force: true }); } catch {}
+  }
+}
+
+const parts = [label ?? model ?? 'Claude'];
 if (fiveHour) parts.push(`5 h ${Math.round(fiveHour.usedPercent)} %`);
 if (sevenDay) parts.push(`7 d ${Math.round(sevenDay.usedPercent)} %`);
 process.stdout.write(parts.join(' · '));

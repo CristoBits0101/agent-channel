@@ -134,7 +134,7 @@ On Windows, write paths as `C:\\path\\to\\agent-channel\\channel.mjs` inside JSO
 
 ### From the Window
 
-- **Agents panel.** The cards refresh every 8 seconds. Click a card to set the model or effort by hand, or to mark the agent as out of tokens. A model set by hand lasts until the agent's own logs show a newer one, and for six hours at most.
+- **Agents panel.** The cards refresh every 8 seconds. On Windows, the focused Claude Desktop session appears first, followed by any other models used by Claude in the last 15 minutes. The Gemini card can read the last model response recorded by Antigravity Desktop. Click a card to set the model or effort by hand, or to mark the agent as out of tokens. A model set by hand lasts until the agent's own logs show a newer one, and for six hours at most.
 - **New task (+).** Describe the work and the orchestrator recommends who should take it, or assign it yourself. The assigned agent gets a signed mention.
 - **Chats.** The main view is the shared channel, and each task opens its own chat. Close a task chat with X or Esc. Choose **Pop Out** to pop a task chat out into its own window.
 - **Install.** The sidebar offers **Install** to install the window as an app. After you install it, click **Hide title bar** once in Chrome's title bar, and the window draws its own centered title.
@@ -163,15 +163,18 @@ agent-channel task --as codex T-001 done "Evidence: all tests pass"
 
 From a clone, use `node channel.mjs` in place of `agent-channel`.
 
-### Claude Usage Percentage
+### Agent Quotas
 
-Claude Code only reports quota usage to its status line. To show it in the window, add this to `~/.claude/settings.json`:
+On Windows, the channel can show Claude Desktop's general five-hour and seven-day plan usage from a local sample less than 15 minutes old. The card displays the higher of the two percentages. For current usage and limits specific to a model, open **Settings → Usage** in Claude Desktop.
 
-```json
-"statusLine": { "type": "command", "command": "node /path/to/agent-channel/claude-statusline.mjs" }
-```
+For terminal sessions, add a `statusLine` object with `"type": "command"` and the command below to the client's settings. Use the same `AGENT_CHANNEL_DATA` path for the client and the channel if you set a custom data directory.
 
-Antigravity does not expose Gemini's quota in any local file, so its card shows *No data*.
+| Client | Settings file | Command |
+| --- | --- | --- |
+| Claude Code | `~/.claude/settings.json` | `node /path/to/agent-channel/claude-statusline.mjs` |
+| Antigravity CLI | `~/.gemini/antigravity-cli/settings.json` | `node /path/to/agent-channel/gemini-statusline.mjs` |
+
+For the Antigravity desktop app, check quota in **Settings → Models**. The channel shows *No data* when it has no current quota sample.
 
 ## Your Data
 

@@ -93,17 +93,20 @@ const changed = (part, value) => {
 function renderAgents() {
   const list = $('#agents');
   if (!changed('agents', ['claude', 'codex', 'gemini'].map(name => {
-    const { state, label, effort, usedPercent, source, declared, resetsAt, limitText, model, usageDetail, permission } = data.agents[name] ?? {};
-    return [state, label, effort, usedPercent, source, declared?.at, resetsAt, limitText, model, usageDetail, permission?.label];
+    const { state, label, effort, activeModels, usedPercent, source, declared, resetsAt, limitText, model, usageDetail, quotaNote, quotaAt, permission } = data.agents[name] ?? {};
+    return [state, label, effort, activeModels, usedPercent, source, declared?.at, resetsAt, limitText, model, usageDetail, quotaNote, quotaAt, permission];
   }))) return;
   list.replaceChildren(...['claude', 'codex', 'gemini'].map(name => {
     const info = data.agents[name] ?? {};
     const state = stateNames[info.state] ?? 'No data';
-    const model = info.state === 'out_of_tokens' ? `Out of tokens · ${info.label ?? ''}` : info.label ? `${info.label}${info.effort ? ` · ${info.effort}` : ''}` : 'Model not detected';
-    const used = typeof info.usedPercent === 'number' ? Math.max(0, Math.min(100, Math.round(info.usedPercent))) : null;
-    const quotaNote = info.usageDetail ? `usage ${info.usageDetail}` : used === null ? (name === "gemini" ? "Antigravity does not expose its quota" : "no quota data") : null;
-    const details = [state, quotaNote, info.permission?.detail, info.source, info.declared ? `set ${formatTime(info.declared.at).short}` : null, info.resetsAt ? `quota resets ${formatTime(info.resetsAt).short}` : null, info.limitText].filter(Boolean).join(' · ');
-    const button = element('button', { type: 'button', class: 'agent', 'data-state': info.state ?? 'unknown', 'data-agent': name, title: details, 'aria-label': `${names[name]}: ${model}. ${state}${used !== null ? `. Quota used ${used} %` : ''}. ${info.permission?.label ?? 'Permissions unknown'}. Change model` },
+    const modelName = [info.label, info.effort].filter(Boolean).join(' · ');
+    const model = info.state === 'out_of_tokens' ? ['Out of tokens', modelName].filter(Boolean).join(' · ') : modelName || 'Model not detected';
+    const otherModels = (info.activeModels ?? []).filter(activeModel => activeModel !== modelName).sort();
+    const used = Number.isFinite(info.usedPercent) ? Math.max(0, Math.min(100, Math.round(info.usedPercent))) : null;
+    const quotaNote = info.usageDetail || (used === null ? info.quotaNote ?? 'No quota data' : null);
+    const details = [state, quotaNote, info.quotaAt ? `quota checked ${formatTime(info.quotaAt).short}` : null, info.permission?.detail, info.source, info.declared ? `set ${formatTime(info.declared.at).short}` : null, info.resetsAt ? `quota resets ${formatTime(info.resetsAt).short}` : null, info.limitText].filter(Boolean).join(' · ');
+    const models = [model, ...otherModels].join(', ');
+    const button = element('button', { type: 'button', class: 'agent', 'data-state': info.state ?? 'unknown', 'data-agent': name, title: details, 'aria-label': `${names[name]}: ${models}. ${state}. ${used !== null ? `Quota used ${used} %` : quotaNote}. ${info.permission?.label ?? 'Permissions unknown'}. Change model` },
       avatar(name, true),
       element('span', { class: 'agent-info' },
         element('span', { class: 'agent-line' },
@@ -111,14 +114,15 @@ function renderAgents() {
           element('span', { class: 'agent-permission', title: info.permission?.detail ?? 'Permissions not detected', text: info.permission?.label ?? 'No data' })),
         element('span', { class: 'agent-line' },
           element('span', { class: 'agent-model', text: model }),
-          usage(used, name))));
+          usage(used, quotaNote)),
+        otherModels.map(text => element('span', { class: 'agent-model', text }))));
     return element('li', {}, button);
   }));
 }
 
 // Quota usage: a thin bar and the percentage used; without data it says so instead of inventing a number.
-function usage(used, name) {
-  if (used === null) return element('span', { class: 'agent-usage', 'data-level': 'none', title: name === 'gemini' ? 'Antigravity does not expose its quota' : 'No quota data', text: 'No data' });
+function usage(used, note) {
+  if (used === null) return element('span', { class: 'agent-usage', 'data-level': 'none', title: note, text: 'No data' });
   const bar = element('span', { class: 'usage-bar', 'aria-hidden': 'true' }, element('span'));
   bar.firstChild.style.width = `${used}%`;
   return element('span', { class: 'agent-usage', 'data-level': used >= 85 ? 'high' : 'normal', title: `${used} % of the quota used` }, bar, `${used} %`);
@@ -131,7 +135,7 @@ function openAgentDialog(name) {
   $('#agent-dialog-title').textContent = `${names[name]} Model`;
   $('#agent-source').textContent = info.declared ? `Set by hand ${formatTime(info.declared.at).short}. Detection: ${info.source ?? 'no data'}.` : `Detected from: ${info.source ?? 'no data'}.`;
   $('#agent-model').value = info.model ?? '';
-  $('#agent-effort').value = ['low', 'medium', 'high', 'xhigh', 'ultra'].includes(info.effort) ? info.effort : '';
+  $('#agent-effort').value = info.effort ?? '';
   $('#agent-out').checked = info.state === 'out_of_tokens';
   dialog.showModal();
 }
